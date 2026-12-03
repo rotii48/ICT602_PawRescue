@@ -1,6 +1,30 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
 
-void main() => runApp(const MyApp());
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'user_agent.dart' if (dart.library.io) 'user_agent_io.dart';
+
+part 'connected.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  const url = String.fromEnvironment('SUPABASE_URL');
+  const key = String.fromEnvironment('SUPABASE_KEY');
+  if (url.isEmpty || key.isEmpty) {
+    runApp(const MyApp());
+    return;
+  }
+  await Supabase.initialize(url: url, anonKey: key);
+  runApp(const MyApp(connected: true));
+}
 
 const ink = Color(0xff292440);
 const muted = Color(0xff605974);
@@ -11,7 +35,9 @@ const mint = Color(0xffd9f1e5);
 const peach = Color(0xffffe4d3);
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.connected = false});
+
+  final bool connected;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +84,7 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const WelcomeScreen(),
+      home: connected ? const SessionGate() : const WelcomeScreen(),
     );
   }
 }
@@ -648,14 +674,28 @@ class AboutScreen extends StatelessWidget {
     appBar: AppBar(title: const Text('About Paw Rescue')),
     body: ListView(
       padding: const EdgeInsets.all(24),
-      children: const [
-        Align(alignment: Alignment.centerLeft, child: Brand()),
-        SizedBox(height: 16),
-        Text(
+      children: [
+        const Align(alignment: Alignment.centerLeft, child: Brand()),
+        const SizedBox(height: 16),
+        const Text(
           'Paw Rescue is an ICT602 Mobile Technology group project for reporting stray and distressed animals and monitoring rescue progress.',
         ),
-        SizedBox(height: 12),
-        Text('© 2026 Paw Rescue project team.'),
+        const SizedBox(height: 12),
+        const Text('Developed by the ICT602 Paw Rescue project team.'),
+        const Text(String.fromEnvironment('PAW_RESCUE_DEVELOPERS')),
+        const Text('© 2026 Paw Rescue project team.'),
+        TextButton.icon(
+          onPressed: () async {
+            final opened = await launchUrl(
+              Uri.parse('https://github.com/rotii48/ICT602_PawRescue'),
+            );
+            if (!opened && context.mounted) {
+              showMessage(context, 'Could not open the project website.');
+            }
+          },
+          icon: const Icon(Icons.open_in_new),
+          label: const Text('Paw Rescue website'),
+        ),
       ],
     ),
   );
