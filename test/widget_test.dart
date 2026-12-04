@@ -34,9 +34,10 @@ void main() {
     await tester.tap(find.text('Abandoned pet').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), 'Cat waiting near the market');
-    final save = find.text('Save draft');
+    final save = find.widgetWithText(FilledButton, 'Save draft');
     await tester.ensureVisible(save);
-    await tester.tap(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save.hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('1 report draft'), findsOneWidget);
     expect(find.text('Cat · Draft'), findsOneWidget);

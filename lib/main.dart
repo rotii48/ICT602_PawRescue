@@ -406,12 +406,7 @@ class _RescueHomeState extends State<RescueHome> {
       if (drafts.isEmpty) const Text('Draft reports will appear here.'),
       ...drafts.map(caseRow),
       const SizedBox(height: 18),
-      OutlinedButton.icon(
-        onPressed: () => Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => const AboutScreen())),
-        icon: const Icon(Icons.info_outline_rounded),
-        label: const Text('About Paw Rescue'),
-      ),
+      const _AboutUsButton(),
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('Exit preview'),
@@ -666,37 +661,219 @@ class Mark extends StatelessWidget {
   );
 }
 
+class _AboutUsButton extends StatelessWidget {
+  const _AboutUsButton();
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    onPressed: () => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
+    ),
+    icon: const Icon(Icons.info_outline_rounded),
+    label: const Text('About Us'),
+  );
+}
+
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
+
+  static const repositoryUrl = 'https://github.com/rotii48/ICT602_PawRescue';
+  static const _developers = [
+    (
+      name: 'NURIN IRDINA BINTI MOHAMAD FARIZAL',
+      matric: '2024234118',
+      photo: 'assets/developers/nurin.png',
+    ),
+    (
+      name: 'SARAH NABILAH BINTI ABD WAHAB',
+      matric: '2024651438',
+      photo: 'assets/developers/sarah.png',
+    ),
+    (
+      name: 'SYAIRA QISTINA BINTI HUSNI THAMRIN',
+      matric: '2024410596',
+      photo: 'assets/developers/syaira.png',
+    ),
+    (
+      name: 'UMI KHADIJAH BINTI ABU MUSA',
+      matric: '2024433286',
+      photo: 'assets/developers/umi.jpg',
+    ),
+  ];
+
+  Future<void> _openRepository(BuildContext context) async {
+    bool opened;
+    try {
+      opened = await launchUrl(Uri.parse(repositoryUrl));
+    } on Exception {
+      opened = false;
+    }
+    if (!opened && context.mounted) {
+      showMessage(context, 'Could not open GitHub. Please try again.');
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('About Paw Rescue')),
-    body: ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        const Align(alignment: Alignment.centerLeft, child: Brand()),
-        const SizedBox(height: 16),
-        const Text(
-          'Paw Rescue is an ICT602 Mobile Technology group project for reporting stray and distressed animals and monitoring rescue progress.',
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              Card(
+                color: const Color(0xfffff1ec),
+                margin: EdgeInsets.zero,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: const Color(0xfff4d8d6),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: const Icon(
+                          Icons.pets_rounded,
+                          size: 30,
+                          color: Color(0xff844e5b),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Paw Rescue',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.favorite_border_rounded,
+                                  size: 20,
+                                  color: Color(0xff844e5b),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Our mission',
+                                    style: Theme.of(context).textTheme.titleMedium,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Paw Rescue helps communities report stray or injured '
+                              'animals, locate nearby cases on the map and follow '
+                              'their rescue progress.',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Card(
+                color: const Color(0xffe8efe4),
+                margin: EdgeInsets.zero,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Meet our developers',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'ICT602 Mobile Technology group project',
+                        style: TextStyle(color: muted),
+                      ),
+                      const SizedBox(height: 16),
+                      for (final developer in _developers) ...[
+                        if (developer != _developers.first)
+                          const Divider(height: 24, color: Color(0xffcdd8cb)),
+                        Row(
+                          children: [
+                            ClipOval(
+                              child: Image.asset(
+                                developer.photo,
+                                width: 56,
+                                height: 56,
+                                fit: BoxFit.cover,
+                                excludeFromSemantics: true,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    developer.name,
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'No. Matrik: ${developer.matric}',
+                                    style: const TextStyle(color: muted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                color: lavender,
+                elevation: 0,
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  title: const Text('Project on GitHub'),
+                  subtitle: const Text(repositoryUrl),
+                  trailing: const Icon(Icons.open_in_new_rounded),
+                  onTap: () => _openRepository(context),
+                ),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                '© 2026 Paw Rescue project team.',
+                style: TextStyle(color: muted),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
-        const Text('Developed by the ICT602 Paw Rescue project team.'),
-        const Text(String.fromEnvironment('PAW_RESCUE_DEVELOPERS')),
-        const Text('© 2026 Paw Rescue project team.'),
-        TextButton.icon(
-          onPressed: () async {
-            final opened = await launchUrl(
-              Uri.parse('https://github.com/rotii48/ICT602_PawRescue'),
-            );
-            if (!opened && context.mounted) {
-              showMessage(context, 'Could not open the project website.');
-            }
-          },
-          icon: const Icon(Icons.open_in_new),
-          label: const Text('Paw Rescue website'),
-        ),
-      ],
+      ),
     ),
   );
 }

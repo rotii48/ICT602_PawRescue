@@ -289,7 +289,28 @@ class _ConnectedHomeState extends State<ConnectedHome> {
               style: Theme.of(context).textTheme.headlineMedium),
             const SizedBox(height: 10),
             if (position case final fix?)
-              Text('Current GPS: ${fix.latitude.toStringAsFixed(5)}, ${fix.longitude.toStringAsFixed(5)}'),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: lavender.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.my_location_rounded, size: 15, color: violet),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${fix.latitude.toStringAsFixed(5)}, ${fix.longitude.toStringAsFixed(5)}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: violet,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (findingLocation) const LinearProgressIndicator(),
             if (locationError case final error?)
               ListTile(title: Text(error), trailing: TextButton(
@@ -307,16 +328,22 @@ class _ConnectedHomeState extends State<ConnectedHome> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Rescue map', style: Theme.of(context).textTheme.headlineMedium),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final option in ['All', ..._RescueHomeState.categories])
-                  ChoiceChip(
-                    label: Text(option),
-                    selected: category == option,
-                    onSelected: (_) => setState(() => category = option),
-                  ),
-              ],
+          
+              SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final option in ['All', ..._RescueHomeState.categories])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(option),
+                        selected: category == option,
+                        onSelected: (_) => setState(() => category = option),
+                      ),
+                    ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             mapView(visible),
@@ -329,23 +356,120 @@ class _ConnectedHomeState extends State<ConnectedHome> {
           onSubmitted: () => setState(() => screen = 1),
         );
       default:
-        final mine = reports.where((report) => report['reporter_id'] == widget.user.id);
+        final mine = reports.where((report) => report['reporter_id'] == widget.user.id).toList();
+        final fullName = (account['full_name'] as String? ?? '').trim();
+        final initial = fullName.isNotEmpty ? fullName[0].toUpperCase() : 'P';
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('Profile', style: Theme.of(context).textTheme.headlineMedium),
-            ListTile(title: Text(account['full_name'] as String),
-              subtitle: Text('@${account['username']}')),
-            Text('Reports submitted: ${mine.length}'),
-            Text('Cases rescued: ${mine.where((r) => r['status'] == 'Rescued').length}'),
-            caseList(mine),
-            TextButton(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => const AboutScreen(),
-              )),
-              child: const Text('About Paw Rescue'),
+            const SizedBox(height: 16),
+
+            // User Header Card
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: const Color(0xffece6f5)),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 30,
+                    backgroundColor: lavender,
+                    child: Text(
+                      initial,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: violet,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          fullName,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: ink,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: lavender.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '@${account['username']}',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: violet,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-            TextButton(onPressed: signOut, child: const Text('Sign out')),
+
+            const SizedBox(height: 16),
+
+            // Side-by-Side Stat Cards
+            Row(
+              children: [
+                Expanded(
+                  child: _ProfileStatCard(
+                    icon: Icons.assignment_outlined,
+                    iconBg: lavender,
+                    value: '${mine.length}',
+                    label: 'Reports submitted',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _ProfileStatCard(
+                    icon: Icons.favorite_rounded,
+                    iconBg: mint,
+                    value: '${mine.where((r) => r['status'] == 'Rescued').length}',
+                    label: 'Cases rescued',
+                  ),
+                ),
+              ],
+            ),
+
+            if (mine.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Text('My reports', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              caseList(mine),
+            ],
+
+            const SizedBox(height: 24),
+            const _AboutUsButton(),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: signOut,
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+                side: const BorderSide(color: Color(0xffddd6ea)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              icon: const Icon(Icons.logout_rounded),
+              label: const Text('Sign out'),
+            ),
           ],
         );
     }
@@ -813,4 +937,53 @@ class AdminDashboard extends StatelessWidget {
       },
     ),
   );
+}
+
+class _ProfileStatCard extends StatelessWidget {
+  const _ProfileStatCard({
+    required this.icon,
+    required this.iconBg,
+    required this.value,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color iconBg;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xffece6f5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Mark(icon, iconBg),
+          const SizedBox(height: 14),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              color: muted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
