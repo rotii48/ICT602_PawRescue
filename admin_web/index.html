@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paw Rescue Admin Panel</title>
+  <link rel="icon" href="favicon.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- ===== LOGIN ===== -->
+  <section id="loginView" class="login-wrap">
+    <form id="loginForm" class="card login-card">
+      <div class="brand big">🐾 Paw Rescue</div>
+      <p class="muted">Admin Panel — sign in with an admin account</p>
+      <label>Email <input type="email" id="loginEmail" required autocomplete="username"></label>
+      <label>Password <input type="password" id="loginPassword" required autocomplete="current-password"></label>
+      <button type="submit" class="btn primary" id="loginBtn">Login</button>
+      <p id="loginError" class="error"></p>
+      <details class="register">
+        <summary>No account yet? Create one</summary>
+        <label>Full name <input id="regName" maxlength="100"></label>
+        <label>Username (a-z, 0-9, _) <input id="regUsername" pattern="[a-z0-9_]{3,30}"></label>
+        <p class="muted">Uses the email and password above. An admin must then set is_admin = true for it.</p>
+        <button type="button" class="btn ghost" id="registerBtn">Create account</button>
+      </details>
+    </form>
+  </section>
+
+  <!-- ===== APP ===== -->
+  <div id="appView" hidden>
+    <header class="topbar">
+      <div class="brand">🐾 PAW RESCUE ADMIN PANEL</div>
+      <nav>
+        <button class="tab active" data-view="dashboard">Dashboard</button>
+        <button class="tab" data-view="reports">Manage Reports</button>
+        <button class="tab" data-view="add">Add Case</button>
+      </nav>
+      <div class="who"><span id="adminName"></span> <button class="btn ghost" id="logoutBtn">Logout</button></div>
+    </header>
+
+    <main>
+      <!-- Dashboard -->
+      <section id="dashboard" class="view">
+        <div class="stats">
+          <div class="stat"><span>Total Users</span><b id="statUsers">–</b></div>
+          <div class="stat"><span>Total Reports</span><b id="statReports">–</b></div>
+          <div class="stat"><span>Open Cases</span><b id="statOpen">–</b></div>
+          <div class="stat"><span>Animals Rescued</span><b id="statRescued">–</b></div>
+        </div>
+        <div class="card">
+          <h2>Recent Reports</h2>
+          <table>
+            <thead><tr><th>User</th><th>Animal</th><th>Category</th><th>Date</th><th>Status</th></tr></thead>
+            <tbody id="recentBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Manage reports -->
+      <section id="reports" class="view" hidden>
+        <div class="card">
+          <h2>Animal Case Reports</h2>
+          <div class="filters">
+            <input id="fSearch" placeholder="Search user, description…">
+            <select id="fAnimal"><option value="">All animal types</option></select>
+            <select id="fCategory"><option value="">All categories</option></select>
+            <input type="date" id="fDate" title="Report date">
+            <select id="fStatus"><option value="">All statuses</option></select>
+            <button class="btn ghost" id="fClear">Clear</button>
+            <button class="btn ghost" id="refreshBtn">↻ Refresh</button>
+          </div>
+          <p class="muted" id="resultCount"></p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr>
+                <th>ID</th><th>User</th><th>Date &amp; Time</th><th>User Agent</th><th>Animal</th>
+                <th>Category</th><th>Description</th><th>Photo</th><th>GPS</th><th>Status</th><th>Actions</th>
+              </tr></thead>
+              <tbody id="reportsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Add case -->
+      <section id="add" class="view" hidden>
+        <form class="card" id="addForm">
+          <h2>Add Animal Case</h2>
+          <div class="grid2">
+            <label>Animal Type <select id="aAnimal" required></select></label>
+            <label>Case Category <select id="aCategory" required></select></label>
+            <label>Status <select id="aStatus" required></select></label>
+            <label>Photo (optional) <input type="file" id="aPhoto" accept="image/jpeg,image/png,image/webp"></label>
+            <label>Latitude <input type="number" step="any" id="aLat" required></label>
+            <label>Longitude <input type="number" step="any" id="aLng" required></label>
+          </div>
+          <label>Description <textarea id="aDesc" maxlength="1000" required></textarea></label>
+          <p class="muted">Tip: click on the map to set the location.</p>
+          <div id="addMap" class="map"></div>
+          <button class="btn primary" type="submit" id="addBtn">Save Case</button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===== DETAILS / EDIT DIALOG ===== -->
+  <dialog id="detailDialog">
+    <form method="dialog" id="editForm" class="card">
+      <div class="dialog-head">
+        <h2 id="dTitle">Report</h2>
+        <button class="btn ghost" value="cancel" formnovalidate>✕</button>
+      </div>
+      <div class="detail-grid">
+        <div>
+          <p><b>User:</b> <span id="dUser"></span></p>
+          <p><b>Date:</b> <span id="dDate"></span></p>
+          <p><b>User Agent:</b> <span id="dAgent"></span></p>
+          <label>Animal Type <select id="dAnimal"></select></label>
+          <label>Category <select id="dCategory"></select></label>
+          <label>Description <textarea id="dDesc" maxlength="1000" required></textarea></label>
+          <div class="grid2">
+            <label>Latitude <input type="number" step="any" id="dLat" required></label>
+            <label>Longitude <input type="number" step="any" id="dLng" required></label>
+          </div>
+          <label>Status <select id="dStatus"></select></label>
+        </div>
+        <div>
+          <p><b>Photo:</b></p>
+          <div id="dPhoto" class="photo-box">No photo</div>
+          <div id="detailMap" class="map small"></div>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn danger" type="button" id="deleteBtn">Delete</button>
+        <button class="btn primary" type="button" id="saveBtn">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
