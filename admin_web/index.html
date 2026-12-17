@@ -33,9 +33,10 @@
     <header class="topbar">
       <div class="brand">🐾 PAW RESCUE ADMIN PANEL</div>
       <nav>
-        <button class="tab active" data-view="dashboard">Dashboard</button>
-        <button class="tab" data-view="reports">Manage Reports</button>
-        <button class="tab" data-view="add">Add Case</button>
+      <button class="tab active" data-view="dashboard">Dashboard</button>
+      <button class="tab" data-view="reports">Manage Reports</button>
+      <button class="tab" data-view="add">Add Case</button>
+      <button class="tab" data-view="shelters">Manage Shelters</button>
       </nav>
       <div class="who"><span id="adminName"></span> <button class="btn ghost" id="logoutBtn">Logout</button></div>
     </header>
@@ -102,6 +103,86 @@
           <button class="btn primary" type="submit" id="addBtn">Save Case</button>
         </form>
       </section>
+    
+<!-- Manage Shelters -->
+<section id="shelters" class="view" hidden>
+  <div class="card">
+    <h2>Manage Shelters</h2>
+
+    <div class="filters">
+      <input id="sSearch" placeholder="Search shelter name, location...">
+      <button class="btn ghost" id="sRefresh">↻ Refresh</button>
+      <button class="btn primary" id="sAdd">+ Add Shelter</button>
+    </div>
+
+    <p class="muted" id="sCount">Shelter database not connected yet.</p>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Shelter Name</th>
+            <th>Contact Number</th>
+            <th>Email</th>
+            <th>Address</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="sheltersBody">
+          <tr>
+            <td colspan="6" class="muted">
+              No shelter records loaded.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <form class="card" id="shelterForm" hidden>
+    <h2 id="sFormTitle">Add Shelter</h2>
+
+    <div class="grid2">
+      <label>Shelter Name
+        <input id="sName" maxlength="150" required>
+      </label>
+
+      <label>Contact Number
+        <input type="tel" id="sPhone">
+      </label>
+
+      <label>Email
+        <input type="email" id="sEmail">
+      </label>
+
+      <label>Operating Status
+        <select id="sStatus">
+          <option>Active</option>
+          <option>Inactive</option>
+          <option>At Capacity</option>
+        </select>
+      </label>
+    </div>
+
+    <label>Address
+      <textarea id="sAddress" required></textarea>
+    </label>
+
+    <label>Additional Notes
+      <textarea id="sNotes"></textarea>
+    </label>
+
+    <button type="submit" class="btn primary">
+      Save Shelter
+    </button>
+
+    <button type="button" class="btn ghost" id="sCancel">
+      Cancel
+    </button>
+  </form>
+</section>
+
     </main>
   </div>
 

@@ -650,11 +650,54 @@ class _ReportSubmissionState extends State<ReportSubmission> {
   String? photoExtension;
   bool busy = false;
   bool picking = false;
+  LatLng? previewPosition;
+  String? draftId;
+  int formVersion = 0;
+  bool get locked => busy || picking || locating;
+  bool locating = false;
+  String? locationError;
 
   @override
   void dispose() {
     description.dispose();
     super.dispose();
+  }
+
+  Future<void> getPreviewLocation() async {
+    if (busy || locating) return;
+    setState(() {
+      locating = true;
+      locationError = null;
+      previewPosition = null;
+    });
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw StateError('Turn on location services and try again.');
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        throw StateError('Allow location access in your phone settings.');
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 20),
+        ),
+      );
+      if (mounted) setState(() => previewPosition = LatLng(position.latitude, position.longitude));
+    } catch (error) {
+      if (mounted) setState(() {
+        locationError = error is StateError
+            ? error.message
+            : 'Unable to retrieve GPS location.';
+      });
+    } finally {
+      if (mounted) setState(() => locating = false);
+    }
   }
 
   Future<void> choosePhoto() async {
@@ -693,22 +736,13 @@ class _ReportSubmissionState extends State<ReportSubmission> {
   }
 
   Future<void> submit() async {
-    if (!form.currentState!.validate()) return;
+    if (locked || !form.currentState!.validate()) return;
     setState(() => busy = true);
     String? uploadedPath;
     final evidence = backend.storage.from('case-photos');
     try {
-      final permission = await Geolocator.checkPermission();
-      if (permission != LocationPermission.always &&
-          permission != LocationPermission.whileInUse) {
-        throw StateError('Enable GPS from Home before submitting a report.');
-      }
-      final fix = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 20),
-        ),
-      );
+      final fix = previewPosition;
+      if (fix == null) throw StateError('Get your location before submitting.');
       if (photo case final bytes?) {
         final random = Random.secure();
         final suffix = List.generate(16, (_) => random.nextInt(256)
@@ -728,8 +762,19 @@ class _ReportSubmissionState extends State<ReportSubmission> {
         'photo_path': uploadedPath,
         'user_agent': pawRescueUserAgent,
       });
+      // A successful report must not be rolled back if draft cleanup fails.
+      uploadedPath = null;
+      var cleanupFailed = false;
+      if (draftId != null) {
+        try {
+          await backend.from('report_drafts').delete()
+              .eq('id', draftId!).eq('user_id', widget.user.id).select('id').single();
+        } catch (_) { cleanupFailed = true; }
+      }
       if (mounted) {
-        showMessage(context, 'Report submitted to Paw Rescue.');
+        showMessage(context, cleanupFailed
+            ? 'Report submitted. Delete the old draft manually.'
+            : 'Report submitted to Paw Rescue.');
         widget.onSubmitted();
       }
     } catch (error) {
@@ -749,11 +794,135 @@ class _ReportSubmissionState extends State<ReportSubmission> {
     }
   }
 
+  Future<void> saveDraft() async {
+    if (locked) return;
+    setState(() => busy = true);
+    try {
+      final values = <String, dynamic>{
+        'user_id': widget.user.id,
+        'animal_type': animal,
+        'category': category,
+        'description': description.text.trim(),
+        'latitude': previewPosition?.latitude,
+        'longitude': previewPosition?.longitude,
+        'photo_hex': photo?.map((b) => b.toRadixString(16).padLeft(2, '0')).join(),
+        'photo_type': photo == null ? null : photoType,
+        'photo_extension': photo == null ? null : photoExtension,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      };
+      final id = draftId;
+      final row = id == null
+          ? await backend.from('report_drafts').insert(values).select('id').single()
+          : await backend.from('report_drafts').update(values)
+              .eq('id', id).eq('user_id', widget.user.id).select('id').single();
+      if (mounted) {
+        setState(() => draftId = row['id'] as String);
+        showMessage(context, 'Draft saved online.');
+      }
+    } catch (error) {
+      debugPrint('Draft save failed: $error');
+      if (mounted) showMessage(context, 'Could not save draft. Check connection and database setup.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  void newDraft() {
+    setState(() {
+      draftId = null;
+      animal = null;
+      category = null;
+      description.clear();
+      photo = null;
+      photoType = null;
+      photoExtension = null;
+      previewPosition = null;
+      locationError = null;
+      formVersion++;
+    });
+  }
+
+  Future<void> openDrafts() async {
+    if (locked) return;
+    setState(() => busy = true);
+    try {
+      final rows = await backend.from('report_drafts')
+          .select('id,animal_type,category,description,updated_at')
+          .eq('user_id', widget.user.id).order('updated_at', ascending: false);
+      if (!mounted) return;
+      final choice = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Saved drafts'),
+          content: SizedBox(width: 400, child: rows.isEmpty
+              ? const Text('No online drafts yet.')
+              : ListView(shrinkWrap: true, children: [
+                  for (final row in rows) ListTile(
+                    title: Text('${row['animal_type'] ?? 'Unfinished'} · ${row['category'] ?? 'No category'}'),
+                    subtitle: Text(row['description'] as String? ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+                    onTap: () => Navigator.pop(dialogContext, {'id': row['id'], 'delete': false}),
+                    trailing: IconButton(icon: const Icon(Icons.delete_outline),
+                      tooltip: 'Delete draft',
+                      onPressed: () => Navigator.pop(dialogContext, {'id': row['id'], 'delete': true})),
+                  ),
+                ])),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
+        ),
+      );
+      if (choice == null || !mounted) return;
+      final deleting = choice['delete'] == true;
+      final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: Text(deleting ? 'Delete this draft?' : 'Open saved draft?'),
+        content: Text(deleting ? 'This permanently deletes the saved draft.' : 'Unsaved changes in the current form will be replaced.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(deleting ? 'Delete' : 'Open'))],
+      ));
+      if (confirmed != true || !mounted) return;
+      final id = choice['id'] as String;
+      if (deleting) {
+        await backend.from('report_drafts').delete().eq('id', id)
+            .eq('user_id', widget.user.id).select('id').single();
+        if (mounted) {
+          if (draftId == id) setState(() => draftId = null);
+          showMessage(context, 'Draft deleted.');
+        }
+        return;
+      }
+      final row = await backend.from('report_drafts').select().eq('id', id)
+          .eq('user_id', widget.user.id).single();
+      final hex = row['photo_hex'] as String?;
+      final bytes = hex == null ? null : Uint8List.fromList([
+        for (var i = 0; i < hex.length; i += 2) int.parse(hex.substring(i, i + 2), radix: 16),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        draftId = id;
+        animal = row['animal_type'] as String?;
+        category = row['category'] as String?;
+        description.text = row['description'] as String? ?? '';
+        photo = bytes;
+        photoType = row['photo_type'] as String?;
+        photoExtension = row['photo_extension'] as String?;
+        previewPosition = row['latitude'] == null || row['longitude'] == null ? null
+            : LatLng((row['latitude'] as num).toDouble(), (row['longitude'] as num).toDouble());
+        locationError = null;
+        formVersion++;
+      });
+    } catch (error) {
+      debugPrint('Draft operation failed: $error');
+      if (mounted) showMessage(context, 'Could not access online drafts.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Widget dropdown(String label, List<String> options, ValueChanged<String?> changed) =>
       DropdownButtonFormField<String>(
+        key: ValueKey('$label-$formVersion'),
+        initialValue: label == 'Animal type' ? animal : category,
         decoration: InputDecoration(labelText: label),
         items: [for (final option in options) DropdownMenuItem(value: option, child: Text(option))],
-        onChanged: busy ? null : changed,
+        onChanged: locked ? null : changed,
         validator: (value) => value == null ? 'Choose an option' : null,
       );
 
@@ -765,13 +934,17 @@ class _ReportSubmissionState extends State<ReportSubmission> {
       children: [
         Text('Report an animal', style: Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height: 16),
+        OutlinedButton.icon(onPressed: locked ? null : openDrafts,
+          icon: const Icon(Icons.folder_open), label: const Text('Saved drafts')),
+        if (draftId != null) const Text('Editing saved draft'),
+        const SizedBox(height: 12),
         dropdown('Animal type', animalTypes, (value) => animal = value),
         const SizedBox(height: 12),
         dropdown('Case category', _RescueHomeState.categories, (value) => category = value),
         const SizedBox(height: 12),
         TextFormField(
           controller: description,
-          enabled: !busy,
+          enabled: !locked,
           maxLength: 1000,
           maxLines: 4,
           decoration: const InputDecoration(labelText: 'Description'),
@@ -781,18 +954,132 @@ class _ReportSubmissionState extends State<ReportSubmission> {
           Image.memory(bytes, height: 180, fit: BoxFit.contain,
             errorBuilder: (_, _, _) => const Text('Photo selected')),
         OutlinedButton.icon(
-          onPressed: busy || picking ? null : choosePhoto,
+          onPressed: locked ? null : choosePhoto,
           icon: const Icon(Icons.photo_outlined),
           label: Text(photo == null ? 'Choose supporting photo' : 'Replace photo'),
         ),
         if (photo != null)
-          TextButton(onPressed: busy || picking ? null : () => setState(() => photo = null),
+          TextButton(onPressed: locked ? null : () => setState(() => photo = null),
             child: const Text('Remove photo')),
-        const Text('Current GPS, date and time are recorded automatically when you submit.'),
+        
+        const SizedBox(height: 16),
+
+        Text(
+          'Location Preview',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+
+        const SizedBox(height: 8),
+
+        OutlinedButton.icon(
+          onPressed: locked ? null : getPreviewLocation,
+          icon: const Icon(Icons.my_location),
+          label: Text(
+            locating
+                ? 'Getting location...'
+                : previewPosition == null
+                    ? 'Get Current Location'
+                    : 'Refresh Location',
+          ),
+        ),
+
+        if (locating)
+          const LinearProgressIndicator(),
+
+        if (locationError != null)
+          Text(
+            locationError!,
+            style: const TextStyle(color: Colors.red),
+          ),
+
+        if (previewPosition != null) ...[
+          const SizedBox(height: 8),
+
+          Text(
+            'Latitude: ${previewPosition!.latitude.toStringAsFixed(6)}',
+          ),
+
+          Text(
+            'Longitude: ${previewPosition!.longitude.toStringAsFixed(6)}',
+          ),
+
+          const SizedBox(height: 8),
+
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox(
+              height: 220,
+              child: FlutterMap(
+                key: ValueKey(
+                  '${previewPosition!.latitude},${previewPosition!.longitude}',
+                ),
+                options: MapOptions(
+                  initialCenter: LatLng(
+                    previewPosition!.latitude,
+                    previewPosition!.longitude,
+                  ),
+                  initialZoom: 16,
+                ),
+                children: [
+                  TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'my.edu.uitm.pawrescue.rotii48',
+                  ),
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: LatLng(
+                          previewPosition!.latitude,
+                          previewPosition!.longitude,
+                        ),
+                        width: 50,
+                        height: 50,
+                        child: const Icon(
+                          Icons.location_pin,
+                          color: Colors.red,
+                          size: 45,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Align(
+                    alignment: Alignment.bottomRight,
+                    child: ColoredBox(
+                      color: Colors.white,
+                      child: Text(
+                        '© OpenStreetMap contributors',
+                        style: TextStyle(fontSize: 10),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          const Text(
+            'Check your location before submitting the report.',
+          ),
+        ],
+
         const SizedBox(height: 12),
+        OutlinedButton.icon(onPressed: locked ? null : saveDraft,
+          icon: const Icon(Icons.save_outlined), label: const Text('Save draft online')),
+        TextButton(onPressed: locked ? null : () async {
+          final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+            title: const Text('Start a new draft?'),
+            content: const Text('Unsaved changes will be cleared. Saved drafts remain online.'),
+            actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Start new'))],
+          ));
+          if (mounted && confirmed == true) newDraft();
+        }, child: const Text('Start new draft')),
         FilledButton(
-          onPressed: busy || picking ? null : submit,
-          child: Text(busy ? 'Submitting…' : 'Submit report'),
+          onPressed: locked || previewPosition == null ? null : submit,
+          child: Text(busy ? 'Please wait…' : 'Submit report'),
         ),
       ],
     ),

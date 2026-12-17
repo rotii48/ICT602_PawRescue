@@ -287,3 +287,207 @@ fillSelect($('fStatus'), STATUSES, true);
  ['dAnimal', ANIMAL_TYPES], ['dCategory', CATEGORIES], ['dStatus', STATUSES]].forEach(([id, v]) => fillSelect($(id), v));
 
 db.auth.getSession().then(({ data: { session } }) => { if (session) enterApp(); });
+
+// ---------- SHELTER MANAGEMENT ----------
+
+let allShelters = [];
+let editingShelterId = null;
+
+// Load shelters from Supabase
+async function loadShelters() {
+  $('sCount').textContent = 'Loading shelters...';
+
+  const { data, error } = await db
+    .from('shelters')
+    .select('*')
+    .order('name', { ascending: true });
+
+  if (error) {
+    allShelters = [];
+    renderShelters();
+    $('sCount').textContent =
+      'Unable to load shelters: ' + error.message;
+    return;
+  }
+
+  allShelters = data || [];
+  renderShelters();
+}
+
+// Display and search shelter records
+function renderShelters() {
+  const search = $('sSearch').value.trim().toLowerCase();
+
+  const filtered = allShelters.filter(s =>
+    [s.name, s.address, s.phone, s.email, s.status]
+      .some(value =>
+        String(value || '').toLowerCase().includes(search)
+      )
+  );
+
+  $('sCount').textContent =
+    `${filtered.length} of ${allShelters.length} shelters`;
+
+  $('sheltersBody').innerHTML = filtered.length
+    ? filtered.map(s => `
+      <tr>
+        <td>${esc(s.name)}</td>
+        <td>${esc(s.phone || '-')}</td>
+        <td>${esc(s.email || '-')}</td>
+        <td>${esc(s.address)}</td>
+        <td><span class="badge">${esc(s.status)}</span></td>
+        <td>
+          <button class="btn ghost"
+            data-shelter-edit="${esc(s.id)}">
+            View / Edit
+          </button>
+          <button class="btn danger"
+            data-shelter-delete="${esc(s.id)}">
+            Delete
+          </button>
+        </td>
+      </tr>
+    `).join('')
+    : '<tr><td colspan="6">No shelters found.</td></tr>';
+}
+
+// Open Add or Edit form
+function openShelterForm(shelter = null) {
+  $('shelterForm').reset();
+
+  editingShelterId = shelter ? shelter.id : null;
+
+  $('sFormTitle').textContent =
+    shelter ? 'Edit Shelter' : 'Add Shelter';
+
+  if (shelter) {
+    $('sName').value = shelter.name || '';
+    $('sPhone').value = shelter.phone || '';
+    $('sEmail').value = shelter.email || '';
+    $('sAddress').value = shelter.address || '';
+    $('sStatus').value = shelter.status || 'Active';
+    $('sNotes').value = shelter.notes || '';
+  }
+
+  $('shelterForm').hidden = false;
+  $('shelterForm').scrollIntoView({ behavior: 'smooth' });
+}
+
+// Close form
+function closeShelterForm() {
+  $('shelterForm').hidden = true;
+  $('shelterForm').reset();
+  editingShelterId = null;
+}
+
+// Add or update shelter
+$('shelterForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+
+  const shelter = {
+    name: $('sName').value.trim(),
+    phone: $('sPhone').value.trim(),
+    email: $('sEmail').value.trim(),
+    address: $('sAddress').value.trim(),
+    status: $('sStatus').value,
+    notes: $('sNotes').value.trim()
+  };
+
+  if (!shelter.name || !shelter.address) {
+    toast('Please enter shelter name and address.');
+    return;
+  }
+
+  const saveButton = e.currentTarget.querySelector(
+    'button[type="submit"]'
+  );
+
+  saveButton.disabled = true;
+
+  try {
+    let result;
+
+    if (editingShelterId) {
+      result = await db
+        .from('shelters')
+        .update(shelter)
+        .eq('id', editingShelterId);
+    } else {
+      result = await db
+        .from('shelters')
+        .insert(shelter);
+    }
+
+    if (result.error) throw result.error;
+
+    toast(editingShelterId
+      ? 'Shelter updated successfully.'
+      : 'Shelter added successfully.');
+
+    closeShelterForm();
+    await loadShelters();
+
+  } catch (error) {
+    toast('Could not save shelter: ' + error.message);
+  } finally {
+    saveButton.disabled = false;
+  }
+});
+
+// Delete shelter
+async function deleteShelter(id) {
+  const shelter = allShelters.find(s => s.id === id);
+
+  if (!shelter) return;
+
+  if (!confirm(`Delete "${shelter.name}"?`)) return;
+
+  const { error } = await db
+    .from('shelters')
+    .delete()
+    .eq('id', id);
+
+  if (error) {
+    toast('Could not delete shelter: ' + error.message);
+    return;
+  }
+
+  closeShelterForm();
+  toast('Shelter deleted successfully.');
+  await loadShelters();
+}
+
+// Shelter button events
+$('sAdd').addEventListener('click', () => {
+  openShelterForm();
+});
+
+$('sCancel').addEventListener('click', closeShelterForm);
+
+$('sRefresh').addEventListener('click', loadShelters);
+
+$('sSearch').addEventListener('input', renderShelters);
+
+$('sheltersBody').addEventListener('click', (e) => {
+  const edit = e.target.closest('[data-shelter-edit]');
+  const del = e.target.closest('[data-shelter-delete]');
+
+  if (edit) {
+    const shelter = allShelters.find(
+      s => s.id === edit.dataset.shelterEdit
+    );
+
+    if (shelter) openShelterForm(shelter);
+  }
+
+  if (del) {
+    deleteShelter(del.dataset.shelterDelete);
+  }
+});
+
+// Load shelters when opening the tab
+document.querySelector('[data-view="shelters"]')
+  .addEventListener('click', () => {
+    closeShelterForm();
+    loadShelters();
+  });
